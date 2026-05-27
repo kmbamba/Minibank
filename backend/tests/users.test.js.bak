@@ -1,0 +1,240 @@
+const request = require('supertest')
+const app = require('../src/app')
+const User = require('../src/models/User.model')
+const bcrypt = require('bcryptjs')
+
+describe('Users API', () => {
+  let agentToken, agent
+
+  beforeEach(async () => {
+    const hashedPassword = await bcrypt.hash('password123', 10)
+
+    // Créer un agent
+    agent = await User.create({
+      firstName: 'Agent',
+      lastName: 'Test',
+      phoneNumber: '771234567',
+      password: hashedPassword,
+      role: 'agent',
+      accountNumber: 'MB12345678',
+      address: 'Agent Address'
+    })
+
+    // Obtenir le token
+    const loginResponse = await request(app)
+      .post('/api/auth/login')
+      .send({ phoneNumber: '771234567', password: 'password123' })
+    agentToken = loginResponse.body.token
+  })
+
+  describe('POST /api/users', () => {
+    test('Should create a new client', async () => {
+      const response = await request(app)
+        .post('/api/users')
+        .set('Authorization', `Bearer ${agentToken}`)
+        .send({
+          firstName: 'New',
+          lastName: 'Client',
+          phoneNumber: '779999999',
+          password: 'password123',
+          role: 'client',
+          address: 'New Address',
+          initialBalance: 5000
+        })
+
+      expect(response.status).toBe(201)
+      expect(response.body.user).toHaveProperty('accountNumber')
+      expect(response.body.user).toHaveProperty('role', 'client')
+      expect(response.body).toHaveProperty('credentials')
+      expect(response.body.credentials).toHaveProperty('phoneNumber', '779999999')
+    })
+
+    test('Should reject duplicate phone number', async () => {
+      const response = await request(app)
+        .post('/api/users')
+        .set('Authorization', `Bearer ${agentToken}`)
+        .send({
+          firstName: 'Duplicate',
+          lastName: 'User',
+          phoneNumber: '771234567', // Déjà utilisé par l'agent
+          password: 'password123',
+          role: 'client',
+          address: 'Address'
+        })
+
+      expect(response.status).toBe(400)
+    })
+
+    test('Should reject creation by non-agent', async () => {
+      // Créer un client
+      const hashedPassword = await bcrypt.hash('password123', 10)
+      const client = await User.create({
+        firstName: 'Client',
+        lastName: 'Test',
+        phoneNumber: '778888888',
+        password: hashedPassword,
+        role: 'client',
+        accountNumber: 'MB88888888',
+        address: 'Client Address',
+        balance: 10000
+      })
+
+      const clientLogin = await request(app)
+        .post('/api/auth/login')
+        .send({ phoneNumber: '778888888', password: 'password123' })
+      const clientToken = clientLogin.body.token
+
+      const response = await request(app)
+        .post('/api/users')
+        .set('Authorization', `Bearer ${clientToken}`)
+        .send({
+          firstName: 'New',
+          lastName: 'User',
+          phoneNumber: '777777777',
+          password: 'password123',
+          role: 'client',
+          address: 'Address'
+        })
+
+      expect(response.status).toBe(403)
+    })
+  })
+
+  describe('GET /api/users', () => {
+    beforeEach(async () => {
+      const hashedPassword = await bcrypt.hash('password123', 10)
+      
+      // Créer quelques utilisateurs
+      await User.create([
+        {
+          firstName: 'Client',
+          lastName: 'One',
+          phoneNumber: '771111111',
+          password: hashedPassword,
+          role: 'client',
+          accountNumber: 'MB11111111',
+          address: 'Address 1',
+          balance: 10000
+        },
+        {
+          firstName: 'Client',
+          lastName: 'Two',
+          phoneNumber: '772222222',
+          password: hashedPassword,
+          role: 'client',
+          accountNumber: 'MB22222222',
+          address: 'Address 2',
+          balance: 20000
+        }
+      ])
+    })
+
+    test('Should get all users for agent', async () => {
+      const response = await request(app)
+        .get('/api/users')
+        .set('Authorization', `Bearer ${agentToken}`)
+
+      expect(response.status).toBe(200)
+      expect(response.body.users).toBeInstanceOf(Array)
+      expect(response.body.users.length).toBeGreaterThan(0)
+    })
+
+    test('Should filter users by role', async () => {
+      const response = await request(app)
+        .get('/api/users?role=client')
+        .set('Authorization', `Bearer ${agentToken}`)
+
+      expect(response.status).toBe(200)
+      expect(response.body.users.every(u => u.role === 'client')).toBe(true)
+    })
+  })
+
+  describe('PUT /api/users/:id', () => {
+    let clientId
+
+    beforeEach(async () => {
+      const hashedPassword = await bcrypt.hash('password123', 10)
+      const client = await User.create({
+        firstName: 'Client',
+        lastName: 'Test',
+        phoneNumber: '779999999',
+        password: hashedPassword,
+        role: 'client',
+        accountNumber: 'MB99999999',
+        address: 'Old Address',
+        balance: 10000
+      })
+      clientId = client._id
+    })
+
+    test('Should update user information', async () => {
+      const response = await request(app)
+        .put(`/api/users/${clientId}`)
+        .set('Authorization', `Bearer ${agentToken}`)
+        .send({
+          firstName: 'Updated',
+          lastName: 'Name',
+          address: 'New Address'
+        })
+
+      expect(response.status).toBe(200)
+      expect(response.body.user).toHaveProperty('firstName', 'Updated')
+      expect(response.body.user).toHaveProperty('lastName', 'Name')
+      expect(response.body.user).toHaveProperty('address', 'New Address')
+    })
+
+    test('Should not allow updating sensitive fields', async () => {
+      const response = await request(app)
+        .put(`/api/users/${clientId}`)
+        .set('Authorization', `Bearer ${agentToken}`)
+        .send({
+          balance: 1000000,
+          role: 'agent'
+        })
+
+      expect(response.status).toBe(200)
+      
+      const user = await User.findById(clientId)
+      expect(user.balance).toBe(10000) // Balance inchangé
+      expect(user.role).toBe('client') // Role inchangé
+    })
+  })
+
+  describe('DELETE /api/users/:id', () => {
+    let clientId
+
+    beforeEach(async () => {
+      const hashedPassword = await bcrypt.hash('password123', 10)
+      const client = await User.create({
+        firstName: 'Client',
+        lastName: 'ToDelete',
+        phoneNumber: '779999999',
+        password: hashedPassword,
+        role: 'client',
+        accountNumber: 'MB99999999',
+        address: 'Address',
+        balance: 10000
+      })
+      clientId = client._id
+    })
+
+    test('Should delete user', async () => {
+      const response = await request(app)
+        .delete(`/api/users/${clientId}`)
+        .set('Authorization', `Bearer ${agentToken}`)
+
+      expect(response.status).toBe(200)
+
+      const deletedUser = await User.findById(clientId)
+      expect(deletedUser).toBeNull()
+    })
+
+    test('Should not allow deleting self', async () => {
+      const response = await request(app)
+        .delete(`/api/users/${agent._id}`)
+        .set('Authorization', `Bearer ${agentToken}`)
+
+      expect(response.status).toBe(400)
+    })
+  })
+})

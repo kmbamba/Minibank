@@ -1,0 +1,6 @@
+# Ignore all uploaded files
+profiles/*
+
+# But keep the directory structure
+!profiles/.gitkeep
+!.gitignore

@@ -1,0 +1,237 @@
+const request = require('supertest')
+const app = require('../src/app')
+const User = require('../src/models/User.model')
+const Transaction = require('../src/models/Transaction.model')
+const bcrypt = require('bcryptjs')
+
+describe('Transactions API', () => {
+  let clientToken, client1, client2, distributorToken, distributor
+
+  beforeEach(async () => {
+    const hashedPassword = await bcrypt.hash('password123', 10)
+
+    // Créer deux clients
+    client1 = await User.create({
+      firstName: 'Client',
+      lastName: 'One',
+      phoneNumber: '771111111',
+      password: hashedPassword,
+      role: 'client',
+      accountNumber: 'MB11111111',
+      address: 'Address 1',
+      balance: 50000
+    })
+
+    client2 = await User.create({
+      firstName: 'Client',
+      lastName: 'Two',
+      phoneNumber: '772222222',
+      password: hashedPassword,
+      role: 'client',
+      accountNumber: 'MB22222222',
+      address: 'Address 2',
+      balance: 30000
+    })
+
+    // Créer un distributeur
+    distributor = await User.create({
+      firstName: 'Distributor',
+      lastName: 'Test',
+      phoneNumber: '773333333',
+      password: hashedPassword,
+      role: 'distributor',
+      accountNumber: 'MB33333333',
+      address: 'Address 3',
+      balance: 100000,
+      bonusBalance: 0
+    })
+
+    // Obtenir les tokens
+    const client1Login = await request(app)
+      .post('/api/auth/login')
+      .send({ phoneNumber: '771111111', password: 'password123' })
+    clientToken = client1Login.body.token
+
+    const distributorLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ phoneNumber: '773333333', password: 'password123' })
+    distributorToken = distributorLogin.body.token
+  })
+
+  describe('POST /api/transactions/transfer', () => {
+    test('Should transfer money between clients', async () => {
+      const response = await request(app)
+        .post('/api/transactions/transfer')
+        .set('Authorization', `Bearer ${clientToken}`)
+        .send({
+          recipientAccountNumber: 'MB22222222',
+          amount: 10000,
+          description: 'Test transfer'
+        })
+
+      expect(response.status).toBe(201)
+      expect(response.body.transaction).toHaveProperty('type', 'transfer')
+      expect(response.body.transaction).toHaveProperty('amount', 10000)
+      expect(response.body.transaction).toHaveProperty('status', 'completed')
+
+      // Vérifier les soldes
+      const updatedClient1 = await User.findById(client1._id)
+      const updatedClient2 = await User.findById(client2._id)
+
+      expect(updatedClient1.balance).toBe(40000)
+      expect(updatedClient2.balance).toBe(40000)
+    })
+
+    test('Should reject transfer with insufficient balance', async () => {
+      const response = await request(app)
+        .post('/api/transactions/transfer')
+        .set('Authorization', `Bearer ${clientToken}`)
+        .send({
+          recipientAccountNumber: 'MB22222222',
+          amount: 100000,
+          description: 'Test transfer'
+        })
+
+      expect(response.status).toBe(400)
+      expect(response.body.message).toContain('Solde insuffisant')
+    })
+
+    test('Should reject transfer to invalid account', async () => {
+      const response = await request(app)
+        .post('/api/transactions/transfer')
+        .set('Authorization', `Bearer ${clientToken}`)
+        .send({
+          recipientAccountNumber: 'MB99999999',
+          amount: 10000,
+          description: 'Test transfer'
+        })
+
+      expect(response.status).toBe(404)
+    })
+
+    test('Should reject transfer to self', async () => {
+      const response = await request(app)
+        .post('/api/transactions/transfer')
+        .set('Authorization', `Bearer ${clientToken}`)
+        .send({
+          recipientAccountNumber: 'MB11111111',
+          amount: 10000,
+          description: 'Test transfer'
+        })
+
+      expect(response.status).toBe(400)
+    })
+  })
+
+  describe('POST /api/transactions/deposit', () => {
+    test('Should allow distributor to deposit', async () => {
+      const response = await request(app)
+        .post('/api/transactions/deposit')
+        .set('Authorization', `Bearer ${distributorToken}`)
+        .send({
+          accountNumber: 'MB11111111',
+          amount: 20000
+        })
+
+      expect(response.status).toBe(201)
+      expect(response.body.transaction).toHaveProperty('type', 'deposit')
+      expect(response.body.transaction).toHaveProperty('amount', 20000)
+
+      // Vérifier les soldes
+      const updatedClient = await User.findById(client1._id)
+      const updatedDistributor = await User.findById(distributor._id)
+
+      expect(updatedClient.balance).toBe(70000)
+      expect(updatedDistributor.balance).toBe(80000)
+      expect(updatedDistributor.bonusBalance).toBe(200) // 1% de 20000
+    })
+
+    test('Should reject deposit from non-distributor', async () => {
+      const response = await request(app)
+        .post('/api/transactions/deposit')
+        .set('Authorization', `Bearer ${clientToken}`)
+        .send({
+          accountNumber: 'MB22222222',
+          amount: 20000
+        })
+
+      expect(response.status).toBe(403)
+    })
+  })
+
+  describe('POST /api/transactions/withdrawal', () => {
+    test('Should allow distributor to process withdrawal', async () => {
+      const response = await request(app)
+        .post('/api/transactions/withdrawal')
+        .set('Authorization', `Bearer ${distributorToken}`)
+        .send({
+          accountNumber: 'MB11111111',
+          amount: 10000
+        })
+
+      expect(response.status).toBe(201)
+      expect(response.body.transaction).toHaveProperty('type', 'withdrawal')
+      expect(response.body.transaction).toHaveProperty('amount', 10000)
+
+      // Vérifier les soldes
+      const updatedClient = await User.findById(client1._id)
+      const updatedDistributor = await User.findById(distributor._id)
+
+      expect(updatedClient.balance).toBe(40000)
+      expect(updatedDistributor.balance).toBe(110000)
+      expect(updatedDistributor.bonusBalance).toBe(100) // 1% de 10000
+    })
+
+    test('Should reject withdrawal with insufficient balance', async () => {
+      const response = await request(app)
+        .post('/api/transactions/withdrawal')
+        .set('Authorization', `Bearer ${distributorToken}`)
+        .send({
+          accountNumber: 'MB11111111',
+          amount: 100000
+        })
+
+      expect(response.status).toBe(400)
+    })
+  })
+
+  describe('GET /api/transactions', () => {
+    beforeEach(async () => {
+      // Créer quelques transactions
+      await Transaction.create({
+        type: 'transfer',
+        amount: 5000,
+        sender: client1._id,
+        recipient: client2._id,
+        status: 'completed'
+      })
+
+      await Transaction.create({
+        type: 'deposit',
+        amount: 10000,
+        sender: distributor._id,
+        recipient: client1._id,
+        status: 'completed'
+      })
+    })
+
+    test('Should get all transactions for user', async () => {
+      const response = await request(app)
+        .get('/api/transactions')
+        .set('Authorization', `Bearer ${clientToken}`)
+
+      expect(response.status).toBe(200)
+      expect(response.body.transactions).toBeInstanceOf(Array)
+      expect(response.body.transactions.length).toBeGreaterThan(0)
+    })
+
+    test('Should filter transactions by type', async () => {
+      const response = await request(app)
+        .get('/api/transactions?type=transfer')
+        .set('Authorization', `Bearer ${clientToken}`)
+
+      expect(response.status).toBe(200)
+      expect(response.body.transactions.every(t => t.type === 'transfer')).toBe(true)
+    })
+  })
+})
