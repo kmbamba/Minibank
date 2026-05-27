@@ -1,7 +1,7 @@
 # 🏦 MiniBank - Application Bancaire Moderne
 
-[![Tests Frontend](https://img.shields.io/badge/tests%20frontend-12%2F12%20passing-brightgreen)](./TESTS_REUSSIS.md)
-[![Tests Backend](https://img.shields.io/badge/tests%20backend-4%2F4%20passing-brightgreen)](./backend/TESTS_BACKEND_REUSSIS.md)
+[![Tests Frontend](https://img.shields.io/badge/tests%20frontend-12%2F12%20passing-brightgreen)](#-tests)
+[![Tests Backend](https://img.shields.io/badge/tests%20backend-4%2F4%20passing-brightgreen)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D18.0.0-brightgreen)](https://nodejs.org/)
 [![React](https://img.shields.io/badge/react-18.3.1-blue)](https://reactjs.org/)
@@ -65,8 +65,8 @@
 
 ```bash
 # Cloner le repository
-git clone https://github.com/votre-username/minibank.git
-cd minibank
+git clone https://github.com/kmbamba/Minibank.git
+cd Minibank
 
 # Installer les dépendances backend
 cd backend
@@ -152,16 +152,11 @@ minibank/
 │   └── package.json
 │
 ├── docs/                       # Documentation
-│   ├── AMELIORATIONS_IMPLEMENTEES.md
-│   ├── APPLICATION_COMPLETE.md
-│   ├── ROADMAP_DEVOPS.md
-│   └── archive/               # Documentation historique
+│   └── ROADMAP_DEVOPS.md      # Roadmap DevOps
 │
 ├── README.md                   # Ce fichier
 ├── CONTRIBUTING.md             # Guide de contribution
-├── LICENSE                     # Licence MIT
-├── DEMARRAGE.md               # Guide de démarrage détaillé
-└── TESTS_REUSSIS.md           # Rapport des tests
+└── LICENSE                     # Licence MIT
 ```
 
 ## 🧪 Tests
@@ -190,10 +185,7 @@ npm run test:ui         # Mode UI
 **Tests** : Login, Dashboard, TransferForm  
 **Résultats** : ✅ **12/12 tests passent (100%)**
 
-### Rapports Détaillés
-- [Tests Frontend](./TESTS_REUSSIS.md)
-- [Tests Backend](./backend/TESTS_BACKEND_REUSSIS.md)
-- [État Final Complet](./ETAT_FINAL_COMPLET.md)
+
 
 ## 📚 Documentation API
 
@@ -267,9 +259,9 @@ Ce projet est sous licence MIT. Voir [LICENSE](./LICENSE) pour plus de détails.
 
 ## 👨‍💻 Auteur
 
-**Votre Nom**
-- GitHub: [@votre-username](https://github.com/votre-username)
-- LinkedIn: [Votre Profil](https://linkedin.com/in/votre-profil)
+**Khadim Mbaye**
+- GitHub: [@kmbamba](https://github.com/kmbamba)
+- LinkedIn: [Khadim Mbaye](https://www.linkedin.com/in/khadim-mbaye-88ab00329)
 
 ## 🙏 Remerciements
 
@@ -282,8 +274,8 @@ Ce projet est sous licence MIT. Voir [LICENSE](./LICENSE) pour plus de détails.
 ## 📞 Support
 
 Pour toute question ou problème :
-- Ouvrir une [issue](https://github.com/votre-username/minibank/issues)
-- Envoyer un email à : votre.email@example.com
+- Ouvrir une [issue](https://github.com/kmbamba/minibank/issues)
+- Envoyer un email à : kmbamba567@gmail.com
 
 ---
 
